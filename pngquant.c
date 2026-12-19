@@ -19,7 +19,7 @@ options:\n\
   --speed N         speed/quality trade-off. 1=slow, 4=default, 11=fast & rough\n\
   --nofs            disable Floyd-Steinberg dithering\n\
   --posterize N     output lower-precision color (e.g. for ARGB4444 output)\n\
-  --strip           remove optional metadata (default on Mac)\n\
+  --strip           remove optional metadata (not preserved by the Cocoa reader)\n\
   --verbose         print status messages (synonym: -v)\n\
 \n\
 Quantizes one or more 32-bit RGBA PNGs to 8-bit (or smaller) RGBA-palette.\n\

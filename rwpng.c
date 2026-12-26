@@ -89,6 +89,7 @@ static void user_read_data(png_structp png_ptr, png_bytep data, png_size_t lengt
 
 struct rwpng_write_state {
     FILE *outfile;
+    png_bytep buffer; // holds up to maximum_file_size bytes, if there's a maximum
     png_size_t maximum_file_size;
     png_size_t bytes_written;
     pngquant_error retval;
@@ -102,7 +103,13 @@ static void user_write_data(png_structp png_ptr, png_bytep data, png_size_t leng
         return;
     }
 
-    if (!fwrite(data, length, 1, write_state->outfile)) {
+    if (write_state->buffer) {
+        if (length > write_state->maximum_file_size - write_state->bytes_written) {
+            write_state->retval = TOO_LARGE_FILE;
+            return;
+        }
+        memcpy(write_state->buffer + write_state->bytes_written, data, length);
+    } else if (!fwrite(data, length, 1, write_state->outfile)) {
         write_state->retval = CANT_WRITE_ERROR;
     }
 
@@ -537,6 +544,14 @@ pngquant_error rwpng_write_image8(FILE *outfile, png8_image *mainprog_ptr)
         .maximum_file_size = mainprog_ptr->maximum_file_size,
         .retval = SUCCESS,
     };
+    if (write_state.maximum_file_size) {
+        // The file can't be taken back from stdout, so it's written only after its size is known
+        write_state.buffer = malloc(write_state.maximum_file_size);
+        if (!write_state.buffer) {
+            png_destroy_write_struct(&png_ptr, &info_ptr);
+            return OUT_OF_MEMORY_ERROR;
+        }
+    }
     png_set_write_fn(png_ptr, &write_state, user_write_data, user_flush_data);
 
     // Palette images generally don't gain anything from filtering
@@ -606,8 +621,11 @@ pngquant_error rwpng_write_image8(FILE *outfile, png8_image *mainprog_ptr)
 
     rwpng_write_end(&info_ptr, &png_ptr, mainprog_ptr->row_pointers);
 
-    if (SUCCESS == write_state.retval && write_state.maximum_file_size && write_state.bytes_written > write_state.maximum_file_size) {
-        return TOO_LARGE_FILE;
+    if (write_state.buffer) {
+        if (SUCCESS == write_state.retval && !fwrite(write_state.buffer, write_state.bytes_written, 1, outfile)) {
+            write_state.retval = CANT_WRITE_ERROR;
+        }
+        free(write_state.buffer);
     }
 
     return write_state.retval;

@@ -37,6 +37,7 @@ use --force to overwrite. See man page for full list of options.\n";
 #include <string.h>
 #include <stdarg.h>
 #include <stdbool.h>
+#include <errno.h>
 #include <math.h>
 
 #if defined(_WIN32) || defined(WIN32) || defined(__WIN32__)
@@ -609,14 +610,27 @@ static const char *filename_part(const char *path)
     }
 }
 
-static bool replace_file(const char *from, const char *to, const bool force) {
+static pngquant_error replace_file(const char *from, const char *to, const bool force) {
 #if defined(_WIN32) || defined(WIN32) || defined(__WIN32__)
     if (force) {
         // On Windows rename doesn't replace
         unlink(to);
     }
+#else
+    if (!force) {
+        // Unlike rename, link never replaces a file that has been created in the meantime
+        if (0 == link(from, to)) {
+            unlink(from);
+            return SUCCESS;
+        }
+        if (EEXIST == errno) {
+            fprintf(stderr, "  error: '%s' exists; not overwriting\n", to);
+            return NOT_OVERWRITING_ERROR;
+        }
+        // The file system may not support hard links
+    }
 #endif
-    return (0 == rename(from, to));
+    return 0 == rename(from, to) ? SUCCESS : CANT_WRITE_ERROR;
 }
 
 static pngquant_error write_image(png8_image *output_image, png24_image *output_image24, const char *outname, struct pngquant_options *options, liq_attr *liq)
@@ -666,9 +680,7 @@ static pngquant_error write_image(png8_image *output_image, png24_image *output_
         if (SUCCESS == retval) {
             // Image has been written to a temporary file and then moved over destination.
             // This makes replacement atomic and avoids damaging destination file on write error.
-            if (!replace_file(tempname, outname, options->force)) {
-                retval = CANT_WRITE_ERROR;
-            }
+            retval = replace_file(tempname, outname, options->force);
         }
 
         if (retval) {
@@ -677,7 +689,7 @@ static pngquant_error write_image(png8_image *output_image, png24_image *output_
     }
     free(tempname);
 
-    if (retval && retval != TOO_LARGE_FILE) {
+    if (retval && retval != TOO_LARGE_FILE && retval != NOT_OVERWRITING_ERROR) {
         fprintf(stderr, "  error: failed writing image to %s (%d)\n", options->using_stdout ? "stdout" : outname, retval);
     }
 

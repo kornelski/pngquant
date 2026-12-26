@@ -661,7 +661,10 @@ static pngquant_error write_image(png8_image *output_image, png24_image *output_
     }
 
     if (!options->using_stdout) {
-        fclose(outfile);
+        // Buffered data may only get written (and fail to be written) when the file is closed
+        if (0 != fclose(outfile) && SUCCESS == retval) {
+            retval = CANT_WRITE_ERROR;
+        }
 
         if (SUCCESS == retval) {
             // Image has been written to a temporary file and then moved over destination.

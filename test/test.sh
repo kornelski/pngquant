@@ -69,9 +69,19 @@ function test_metadata() {
     fgrep -q 'sRGB' "$TMPDIR/metadatatest-fs8.png" || { echo "sRGB chunk not found. This test requires lcms2"; exit 1; }
 }
 
+function test_write_error() {
+    echo original > "$TMPDIR/writeerror.png"
+
+    # The output is small enough to be buffered entirely, so it's written only by fclose()
+    (trap '' XFSZ; ulimit -f 0; $BIN 2>/dev/null --force "$IMGSRC/metadata.png" --strip -o "$TMPDIR/writeerror.png") && { echo "should fail when the file can't be written"; exit 1; } || RET=$?
+    test "$RET" -eq 16 || { echo "should return 16, not $RET"; exit 1; }
+    fgrep -q original "$TMPDIR/writeerror.png"
+}
+
 test_overwrite &
 test_skip &
 test_metadata &
+test_write_error &
 
 for job in `jobs -p`
 do

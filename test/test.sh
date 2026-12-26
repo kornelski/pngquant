@@ -56,6 +56,10 @@ function test_skip() {
     $BIN "$TMPDIR/q50output.png" --skip-if-larger -Q 0-49 -o "$TMPDIR/q49output.png" && { echo "should skip due to filesize"; exit 1; } || RET=$?
     test "$RET" -eq 98 || { echo "should return 98, not $RET"; exit 1; }
     test '!' -e "$TMPDIR/q49output.png"
+
+    $BIN "$TMPDIR/q50output.png" --skip-if-larger -Q 0-49 -o - > "$TMPDIR/q49stdout.png" && { echo "should skip due to filesize"; exit 1; } || RET=$?
+    test "$RET" -eq 98 || { echo "should return 98, not $RET"; exit 1; }
+    test "$(LC_ALL=C grep -ao IHDR "$TMPDIR/q49stdout.png" | wc -l)" -eq 1 || { echo "should write one image to stdout"; exit 1; }
 }
 
 function test_metadata() {

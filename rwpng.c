@@ -325,7 +325,7 @@ static pngquant_error rwpng_read_image24_libpng(FILE *infile, png24_image *mainp
     if (png_get_iCCP(png_ptr, info_ptr, &(png_charp){0}, &(int){0}, &ProfileData, &ProfileLen)) {
 
         hInProfile = cmsOpenProfileFromMem(ProfileData, ProfileLen);
-        cmsColorSpaceSignature colorspace = cmsGetColorSpace(hInProfile);
+        cmsColorSpaceSignature colorspace = hInProfile ? cmsGetColorSpace(hInProfile) : 0;
 
         /* only RGB (and GRAY) valid for PNGs */
         if (colorspace == cmsSigRgbData && COLOR_PNG) {
@@ -412,10 +412,12 @@ static pngquant_error rwpng_read_image24_libpng(FILE *infile, png24_image *mainp
 #endif
 
 static void rwpng_free_chunks(struct rwpng_chunk *chunk) {
-    if (!chunk) return;
-    rwpng_free_chunks(chunk->next);
-    free(chunk->data);
-    free(chunk);
+    while (chunk) {
+        struct rwpng_chunk *next = chunk->next;
+        free(chunk->data);
+        free(chunk);
+        chunk = next;
+    }
 }
 
 void rwpng_free_image24(png24_image *image)
@@ -559,23 +561,43 @@ pngquant_error rwpng_write_image8(FILE *outfile, png8_image *mainprog_ptr)
 
     struct rwpng_chunk *chunk = mainprog_ptr->chunks;
     mainprog_ptr->metadata_size = 0;
-    int chunk_num=0;
+    int num_chunks = 0;
     while(chunk) {
-        png_unknown_chunk pngchunk = {
-            .size = chunk->size,
-            .data = chunk->data,
-            .location = chunk->location,
-        };
-        memcpy(pngchunk.name, chunk->name, 5);
-        png_set_unknown_chunks(png_ptr, info_ptr, &pngchunk, 1);
-
-        #if defined(PNG_HAVE_IHDR) && PNG_LIBPNG_VER < 10600
-        png_set_unknown_chunk_location(png_ptr, info_ptr, chunk_num, pngchunk.location ? pngchunk.location : PNG_HAVE_IHDR);
-        #endif
-
         mainprog_ptr->metadata_size += chunk->size + 12;
         chunk = chunk->next;
-        chunk_num++;
+        num_chunks++;
+    }
+
+    if (num_chunks > 0) {
+        /* Set all chunks in one call. Calling png_set_unknown_chunks()
+           once per chunk makes libpng copy every chunk set so far on
+           each call, so copying metadata from a file with many chunks
+           takes quadratic time. */
+        png_unknown_chunkp pngchunks = malloc(num_chunks * sizeof(pngchunks[0]));
+        if (!pngchunks) {
+            png_destroy_write_struct(&png_ptr, &info_ptr);
+            return OUT_OF_MEMORY_ERROR;
+        }
+
+        chunk = mainprog_ptr->chunks;
+        for(int chunk_num=0; chunk; chunk_num++) {
+            pngchunks[chunk_num] = (png_unknown_chunk){
+                .size = chunk->size,
+                .data = chunk->data,
+                .location = chunk->location,
+            };
+            memcpy(pngchunks[chunk_num].name, chunk->name, 5);
+            chunk = chunk->next;
+        }
+        png_set_unknown_chunks(png_ptr, info_ptr, pngchunks, num_chunks);
+
+        #if defined(PNG_HAVE_IHDR) && PNG_LIBPNG_VER < 10600
+        for(int chunk_num=0; chunk_num < num_chunks; chunk_num++) {
+            png_set_unknown_chunk_location(png_ptr, info_ptr, chunk_num, pngchunks[chunk_num].location ? pngchunks[chunk_num].location : PNG_HAVE_IHDR);
+        }
+        #endif
+
+        free(pngchunks);
     }
 
     png_set_IHDR(png_ptr, info_ptr, mainprog_ptr->width, mainprog_ptr->height,

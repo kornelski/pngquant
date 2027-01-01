@@ -165,7 +165,7 @@ fn run() -> ffi::pngquant_error {
         force: m.opt_present("force") && !m.opt_present("no-force"),
         skip_if_larger: m.opt_present("skip-if-larger"),
         strip: m.opt_present("strip"),
-        iebug: false,
+        iebug: m.opt_present("iebug"),
         last_index_transparent: false, // handled in Rust
         print_help: m.opt_present("h"),
         print_version: m.opt_present("V"),

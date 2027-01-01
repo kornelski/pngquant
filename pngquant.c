@@ -190,7 +190,7 @@ static bool parse_quality(const char *quality, liq_attr *options, bool *min_qual
         limit = t1;
     } else { // quality="%d-%d"
         long t2 = strtol(str, &end, 10);
-        if (str == end || t2 > 0) return false;
+        if (str == end || '\0' != end[0] || t2 > 0) return false;
         target = -t2;
         limit = t1;
     }

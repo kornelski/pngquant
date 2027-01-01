@@ -118,7 +118,17 @@ fn run() -> ffi::pngquant_error {
     };
 
     let posterize = m.opt_str("posterize").and_then(|p| p.parse().ok()).unwrap_or(0);
-    let floyd = m.opt_str("floyd").and_then(|p| p.parse().ok()).unwrap_or(1.);
+    let floyd = match m.opt_str("floyd") {
+        // No --floyd, or --floyd without a value: full dithering, as before.
+        None => 1.,
+        Some(p) => match p.parse::<f32>() {
+            Ok(f) if (0. ..=1.).contains(&f) => f,
+            _ => {
+                eprintln!("--floyd argument must be in 0..1 range");
+                return INVALID_ARGUMENT;
+            },
+        },
+    };
 
     let quality = m.opt_str("quality");
     let extension = m.opt_str("ext").and_then(|s| CString::new(s).ok());

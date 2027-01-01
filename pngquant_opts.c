@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
+#include <math.h>
 #include <getopt.h>
 
 #include "rwpng.h"
@@ -92,13 +93,16 @@ pngquant_error pngquant_parse_options(int argc, char *argv[], struct pngquant_op
                 options->verbose = false;
                 break;
 
-            case arg_floyd:
-                options->floyd = optarg ? atof(optarg) : 1.f;
-                if (options->floyd < 0 || options->floyd > 1.f) {
+            case arg_floyd: {
+                char *end = NULL;
+                options->floyd = optarg ? strtof(optarg, &end) : 1.f;
+                if (!isfinite(options->floyd) || options->floyd < 0 || options->floyd > 1.f ||
+                    (end && (*end != '\0' || end == optarg))) {
                     fputs("--floyd argument must be in 0..1 range\n", stderr);
                     return INVALID_ARGUMENT;
                 }
                 break;
+            }
             case arg_ordered: options->floyd = 0; break;
 
             case 'f': options->force = true; break;

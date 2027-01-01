@@ -117,13 +117,30 @@ fn run() -> ffi::pngquant_error {
         },
     };
 
-    let posterize = m.opt_str("posterize").and_then(|p| p.parse().ok()).unwrap_or(0);
+    let posterize = match m.opt_str("posterize") {
+        Some(p) => match p.parse::<u32>() {
+            Ok(v) if v <= 4 => v,
+            _ => {
+                eprintln!("Posterization should be number of bits in range 0-4.");
+                return INVALID_ARGUMENT;
+            }
+        },
+        None => 0,
+    };
     let floyd = m.opt_str("floyd").and_then(|p| p.parse().ok()).unwrap_or(1.);
 
     let quality = m.opt_str("quality");
     let extension = m.opt_str("ext").and_then(|s| CString::new(s).ok());
     let map_file = m.opt_str("map").and_then(|s| CString::new(s).ok());
 
+    if let Some(c) = m.opt_str("colors") {
+        // A present but unparseable --colors value (junk, or a number
+        // too large for u32) must not silently become "no limit".
+        if c.parse::<u32>().is_err() {
+            eprintln!("Number of colors must be between 2 and 256.");
+            return INVALID_ARGUMENT;
+        }
+    }
     let colors = if let Some(c) = m.opt_str("colors").as_ref().or(m.free.first()).and_then(|s| s.parse().ok()) {
         if !m.opt_present("colors") {
             m.free.remove(0);

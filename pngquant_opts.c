@@ -8,6 +8,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
+#include <ctype.h>
+#include <errno.h>
 #include <getopt.h>
 
 #include "rwpng.h"
@@ -77,6 +79,23 @@ static const struct option long_options[] = {
     {NULL, 0, NULL, 0},
 };
 
+/* Parse a whole-string unsigned integer in [min, max].  Unlike atoi,
+ * junk, trailing characters, signs and overflow are all rejected
+ * instead of silently becoming 0 or a truncated value. */
+static bool parse_uint_range(const char *arg, unsigned int min, unsigned int max, unsigned int *out)
+{
+    const char *p = arg;
+    while (isspace((unsigned char)*p)) p++;
+    if (*p == '-' || *p == '\0') return false;
+
+    errno = 0;
+    char *end;
+    unsigned long value = strtoul(arg, &end, 10);
+    if (errno || end == arg || *end != '\0' || value < min || value > max) return false;
+    *out = (unsigned int)value;
+    return true;
+}
+
 pngquant_error pngquant_parse_options(int argc, char *argv[], struct pngquant_options *options)
 {
     fix_obsolete_options(argc, argv);
@@ -129,7 +148,10 @@ pngquant_error pngquant_parse_options(int argc, char *argv[], struct pngquant_op
                 break;
 
             case 's':
-                options->speed = optarg[0] == '0' ? -1 : atoi(optarg);
+                if (!parse_uint_range(optarg, 1, 11, &options->speed)) {
+                    fputs("Speed should be between 1 (slow) and 11 (fast).\n", stderr);
+                    return INVALID_ARGUMENT;
+                }
                 break;
 
             case 'Q':
@@ -137,7 +159,10 @@ pngquant_error pngquant_parse_options(int argc, char *argv[], struct pngquant_op
                 break;
 
             case arg_posterize:
-                options->posterize = atoi(optarg);
+                if (!parse_uint_range(optarg, 0, 4, &options->posterize)) {
+                    fputs("Posterization should be number of bits in range 0-4.\n", stderr);
+                    return INVALID_ARGUMENT;
+                }
                 break;
 
             case arg_strip:
@@ -167,9 +192,19 @@ pngquant_error pngquant_parse_options(int argc, char *argv[], struct pngquant_op
 
     if (argn < argc) {
         char *colors_end;
+        errno = 0;
         unsigned long colors = strtoul(argv[argn], &colors_end, 10);
         if (colors_end != argv[argn] && '\0' == colors_end[0]) {
-            options->colors = colors;
+            /* options->colors is unsigned int: a value that only fits
+             * in unsigned long (or wraps via a leading '-') must be
+             * rejected, not truncated into the 2..256 range. */
+            const char *p = argv[argn];
+            while (isspace((unsigned char)*p)) p++;
+            if (errno || *p == '-' || colors > 256) {
+                fputs("Number of colors must be between 2 and 256.\n", stderr);
+                return INVALID_ARGUMENT;
+            }
+            options->colors = (unsigned int)colors;
             argn++;
         }
 

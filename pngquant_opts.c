@@ -106,7 +106,7 @@ pngquant_error pngquant_parse_options(int argc, char *argv[], struct pngquant_op
 
             case arg_ext: options->extension = optarg; break;
             case 'o':
-                if (options->output_file_path) {
+                if (options->output_file_path || options->using_stdout) {
                     fputs("--output option can be used only once\n", stderr);
                     return INVALID_ARGUMENT;
                 }

@@ -160,6 +160,24 @@ static int read_chunk_callback(png_structp png_ptr, png_unknown_chunkp in_chunk)
 }
 #endif
 
+#if !USE_COCOA
+/* read_chunk_callback() prepends each chunk, so the list is in reverse
+   file order. Reverse it once after reading, so that chunks are written
+   back in the order they appeared in the input. */
+static void rwpng_reverse_chunks(struct rwpng_chunk **head)
+{
+    struct rwpng_chunk *prev = NULL;
+    struct rwpng_chunk *chunk = *head;
+    while (chunk) {
+        struct rwpng_chunk *next = chunk->next;
+        chunk->next = prev;
+        prev = chunk;
+        chunk = next;
+    }
+    *head = prev;
+}
+#endif
+
 /*
    retval:
      0 = success
@@ -307,6 +325,8 @@ static pngquant_error rwpng_read_image24_libpng(FILE *infile, png24_image *mainp
      * post-IDAT text/time/etc. is desired) */
 
     png_read_end(png_ptr, NULL);
+
+    rwpng_reverse_chunks(&mainprog_ptr->chunks);
 
 #if USE_LCMS
 #if PNG_LIBPNG_VER < 10500

@@ -69,9 +69,21 @@ function test_metadata() {
     fgrep -q 'sRGB' "$TMPDIR/metadatatest-fs8.png" || { echo "sRGB chunk not found. This test requires lcms2"; exit 1; }
 }
 
+function test_chunk_order() {
+    cp "$IMGSRC/ordered-metadata.png" "$TMPDIR/chunkordertest.png"
+    $BIN 2>/dev/null --force "$TMPDIR/chunkordertest.png" -o "$TMPDIR/chunkordertest-fs8.png"
+
+    # Copied metadata chunks must keep their input order (First, Second, Third)
+    first=$(grep -aob 'First' "$TMPDIR/chunkordertest-fs8.png" | head -1 | cut -d: -f1)
+    second=$(grep -aob 'Second' "$TMPDIR/chunkordertest-fs8.png" | head -1 | cut -d: -f1)
+    third=$(grep -aob 'Third' "$TMPDIR/chunkordertest-fs8.png" | head -1 | cut -d: -f1)
+    test "$first" -lt "$second" && test "$second" -lt "$third" || { echo "metadata chunks are out of order: First@$first Second@$second Third@$third"; exit 1; }
+}
+
 test_overwrite &
 test_skip &
 test_metadata &
+test_chunk_order &
 
 for job in `jobs -p`
 do
